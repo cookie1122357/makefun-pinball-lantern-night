@@ -1,16 +1,21 @@
 // table.js — the table's live state: lights, letters, targets, ramps, combo.
 // Physics moves the ball; this file decides what a touch means.
-import { BUMPERS, ROLLOVERS, TARGETS, TARGETS_RIGHT, SPINNER, SLINGS, WALLS, RAMPS, SCORE, LETTERS } from './config.js';
+import { BUMPERS, BUMPERS_MID, ROLLOVERS, TARGETS, TARGETS_RIGHT, SPINNER, SLINGS, WALLS, RAMPS, SCORE, LETTERS } from './config.js';
 import { startRamp } from './physics.js';
 
 export function makeTable() {
   return {
     walls: WALLS,
-    bumpers: BUMPERS.map((b, i) => ({ ...b, idx: i, flash: 0 })),
+    bumpers: [
+      ...BUMPERS.map((b, i) => ({ ...b, idx: i, group: 'top', flash: 0 })),
+      ...BUMPERS_MID.map((b, i) => ({ ...b, idx: BUMPERS.length + i, group: 'mid', flash: 0 })),
+    ],
     slings: SLINGS.map((s) => ({ ...s, flash: 0 })),
     targets: [...TARGETS, ...TARGETS_RIGHT].map((t) => ({ ...t, down: false, flash: 0 })),
     spinner: { ...SPINNER, angle: 0.6, angVel: 0, acc: 0, spins: 0, flash: 0 },
-    chain: [], // bumper indices hit since the last chain bonus
+    chain: [], // top bumper indices hit since the last chain bonus
+    midChain: [], // mid bumper indices hit since the last mid-chain bonus
+    rampFlash: { side: null, t: 0 }, // expanding ring at the ramp just entered
     rollovers: ROLLOVERS.map((r) => ({ ...r, lit: false, flash: 0 })),
     letters: LETTERS.map((ch) => ({ ch, lit: false })),
     combo: 1,
@@ -28,6 +33,8 @@ export function resetTableLights(table) {
   for (const t of table.targets) t.down = false;
   for (const l of table.letters) l.lit = false;
   table.chain = [];
+  table.midChain = [];
+  table.rampFlash = { side: null, t: 0 };
   table.combo = 1;
   table.jackpotLit = false;
   table.jackpotTimer = 0;
@@ -60,9 +67,22 @@ export function makeWorld(table, game) {
       game.addScore(SCORE.bumper, b.x, b.y);
       game.bumpCombo();
       game.sfx.play('bumper', Math.min(1, impact / 900));
-      // Lantern chain: hit all three bumpers and the chain pays out.
+      if (b.group === 'mid') {
+        // Mid lantern chain: all three mid bumpers pays its own bonus,
+        // independent of the top chain.
+        if (!table.midChain.includes(b.idx)) table.midChain.push(b.idx);
+        if (table.midChain.length >= 3) {
+          table.midChain = [];
+          game.addScore(SCORE.midChain, 240, 336);
+          popup(table, 240, 336, `MID CHAIN +${SCORE.midChain}`);
+          burst(table, 240, 340, '#ffd23f');
+          game.sfx.play('bank');
+        }
+        return;
+      }
+      // Lantern chain: hit all three top bumpers and the chain pays out.
       if (!table.chain.includes(b.idx)) table.chain.push(b.idx);
-      if (table.chain.length >= table.bumpers.length) {
+      if (table.chain.length >= table.bumpers.filter((bb) => bb.group === 'top').length) {
         table.chain = [];
         game.addScore(SCORE.chain, 240, 250);
         popup(table, 240, 250, `LANTERN CHAIN +${SCORE.chain}`);
@@ -161,6 +181,7 @@ function enterRamp(table, game, ball, side) {
     side,
   };
   startRamp(ball, ramp);
+  table.rampFlash = { side, t: 0 };
   const jackpot = table.jackpotLit;
   const pts = jackpot ? SCORE.jackpot : SCORE.ramp;
   game.addScore(pts, 240, 160);
@@ -181,6 +202,11 @@ function enterRamp(table, game, ball, side) {
 // Per-frame decay of flashes, popups and timers. Runs once per game step.
 export function tickTable(table, dt, game) {
   for (const b of table.bumpers) b.flash = Math.max(0, b.flash - dt * 4);
+  // Ramp entry flash: expanding ring at the gate, gone after 0.7s.
+  if (table.rampFlash.side) {
+    table.rampFlash.t += dt;
+    if (table.rampFlash.t > 0.7) table.rampFlash.side = null;
+  }
   for (const s of table.slings) s.flash = Math.max(0, s.flash - dt * 4);
   for (const t of table.targets) t.flash = Math.max(0, t.flash - dt * 4);
   for (const r of table.rollovers) r.flash = Math.max(0, r.flash - dt * 3);

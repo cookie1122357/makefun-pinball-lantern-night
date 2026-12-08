@@ -19,6 +19,7 @@ export const SCORE = {
   skillshot: 2000,
   spin: 100, // each half-turn of the spinner
   chain: 1500, // all three bumpers hit in a row (lantern chain)
+  midChain: 750, // all three mid-table bumpers hit (mid lantern chain)
   multiball: 1000, // jackpot pays out as multiball
 };
 export const LETTERS = ['L', 'A', 'N', 'T', 'E', 'R', 'N'];
@@ -60,6 +61,18 @@ export const BUMPERS = [
   { x: 190, y: 210, r: 24 },
   { x: 290, y: 210, r: 24 },
   { x: 240, y: 300, r: 24 },
+];
+
+// Mid-table bumper trio ("mid lanterns"): the second aim point the table
+// was missing — a level row across the middle, between the top bumpers and
+// the letter row, so the middle of the table always has something to shoot at.
+// Geometry: 28px clear of the top bumper above (the ball fits through, so
+// it can never wedge between the rows), 30px gaps between the trio, bottom
+// edge 392 vs the letter row at 420.
+export const BUMPERS_MID = [
+  { x: 170, y: 372, r: 20 },
+  { x: 240, y: 372, r: 20 },
+  { x: 310, y: 372, r: 20 },
 ];
 
 // Slingshots: triangular kickers above the flippers {cx, cy, angle}

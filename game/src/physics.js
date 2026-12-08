@@ -112,7 +112,12 @@ export function stepBall(ball, world, dt = STEP) {
   for (const w of world.walls) collideSegment(ball, w.x1, w.y1, w.x2, w.y2, 0.35);
   for (const b of world.bumpers) {
     const hit = collideCircle(ball, b.x, b.y, b.r, 0.9);
-    if (hit > 0) world.onBumper?.(b, hit);
+    if (hit > 0) {
+      // Pop bumpers kick the ball sideways off their own vertical axis, so
+      // a ball can never rattle in place between two stacked bumpers.
+      ball.vx += ball.x >= b.x ? 70 : -70;
+      world.onBumper?.(b, hit);
+    }
   }
   for (const s of world.slings) {
     const hit = collideSegment(ball, s.x1, s.y1, s.x2, s.y2, 0.4);

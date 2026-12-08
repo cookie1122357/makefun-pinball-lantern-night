@@ -129,11 +129,16 @@ function drawRamps(ctx, game, table, time) {
       ctx.lineTo(path[i][0], path[i][1] + 18);
       ctx.stroke();
     }
-    // dropped shadow, then the track bed
+    // dropped shadow, then a lower deck step, then the track bed — the offset
+    // layers stack so the arc reads as a raised two-level track.
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(0,0,0,0.55)';
     ctx.lineWidth = 14;
     trace(5, 7);
+    ctx.stroke();
+    ctx.strokeStyle = '#1a1440';
+    ctx.lineWidth = 10;
+    trace(11, 13);
     ctx.stroke();
     ctx.strokeStyle = '#241d4e';
     ctx.lineWidth = 13;
@@ -160,10 +165,41 @@ function drawRamps(ctx, game, table, time) {
     ctx.globalAlpha = 1;
     // entry glow at the gate so the player can see where to shoot
     glow(ctx, gate[0], gate[1], 26, color, 0.3 + pulse * 0.15);
+    // gate portal: a glowing arch + posts over the ramp mouth, so the
+    // entrance reads as a doorway, not just a line on the felt.
+    ctx.globalAlpha = 0.55 + pulse * 0.25;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(gate[0], gate[1], 17, Math.PI, 2 * Math.PI);
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(gate[0] - 17, gate[1]);
+    ctx.lineTo(gate[0] - 17, gate[1] + 10);
+    ctx.moveTo(gate[0] + 17, gate[1]);
+    ctx.lineTo(gate[0] + 17, gate[1] + 10);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.fillStyle = color;
     ctx.font = 'bold 11px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('RAMP', 240, 168);
+  }
+  // Ramp entry flash: an expanding ring at the gate just ridden, fading fast.
+  const rf = table.rampFlash;
+  if (rf && rf.side) {
+    const g = rf.side === 'left' ? [77, 223] : [403, 223];
+    const c = rf.side === 'left' ? PAL.neonCyan : PAL.neonPink;
+    const k = rf.t / 0.7;
+    ctx.globalAlpha = Math.max(0, 0.8 * (1 - k));
+    ctx.strokeStyle = c;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(g[0], g[1], 18 + k * 55, 0, Math.PI * 2);
+    ctx.stroke();
+    glow(ctx, g[0], g[1], 40 + k * 30, c, 0.5 * (1 - k));
+    ctx.globalAlpha = 1;
   }
   if (table.jackpotLit) {
     const blink = Math.sin(time * 9) > 0;
@@ -210,21 +246,20 @@ function drawBumpers(ctx, table) {
     ctx.beginPath();
     ctx.arc(b.x - 7, b.y - 8, 5, 0, Math.PI * 2);
     ctx.fill();
+    // Chain progress: a gold ring around every bumper already hit in its
+    // group's chain — top chain and mid chain ring independently.
+    const inChain = b.group === 'mid'
+      ? table.midChain.includes(b.idx)
+      : table.chain.includes(b.idx);
+    if (inChain) {
+      ctx.strokeStyle = PAL.gold;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      glow(ctx, b.x, b.y, b.r + 12, PAL.gold, 0.3);
+    }
   }
-  // Lantern chain progress: one dot per bumper, gold when hit. All three lit
-  // in a row pays the chain bonus.
-  for (const b of table.bumpers) {
-    const lit = table.chain.includes(b.idx);
-    ctx.fillStyle = lit ? PAL.gold : 'rgba(91,84,138,0.6)';
-    ctx.beginPath();
-    ctx.arc(b.x, 352, 6, 0, Math.PI * 2);
-    ctx.fill();
-    if (lit) glow(ctx, b.x, 352, 14, PAL.gold, 0.5);
-  }
-  ctx.fillStyle = '#8f86c9';
-  ctx.font = '9px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('CHAIN', 240, 368);
 }
 
 function drawSpinner(ctx, table, time) {
@@ -375,6 +410,18 @@ function drawBall(ctx, ball, time) {
     ctx.beginPath();
     ctx.ellipse(ball.x + 5, ball.y + 9, ball.r, ball.r * 0.55, 0, 0, Math.PI * 2);
     ctx.fill();
+    // on-track feedback: a bright halo + a white speed streak behind the ball
+    glow(ctx, ball.x, ball.y, ball.r + 24, '#ffffff', 0.35);
+    const prev = ball.trail[ball.trail.length - 2];
+    if (prev) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(ball.x, ball.y);
+      ctx.stroke();
+    }
   }
   // motion trail — the last positions, fading
   const n = ball.trail.length;
@@ -467,6 +514,15 @@ function drawHUD(ctx, game, table, time) {
   ctx.textAlign = 'right';
   ctx.fillStyle = PAL.cream;
   ctx.fillText(`BALL ${game.ballsLeft}  BEST ${game.best.toLocaleString('en-US')}`, W - 16, 22);
+  // Live ball speed, so the weight of a shot is visible, not just felt.
+  const live = [game.ball, ...(game.extraBalls || [])].filter((b) => b && !b.dead);
+  if (game.phase === 'play' && live.length > 0) {
+    const spd = Math.max(...live.map((b) => Math.hypot(b.vx, b.vy)));
+    ctx.fillStyle = 'rgba(207,200,245,0.85)';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`BALL SPEED ${Math.round(spd)} px/s`, W / 2, 824);
+  }
 }
 
 function drawOverlays(ctx, game, time) {
