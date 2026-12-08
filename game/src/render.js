@@ -56,16 +56,18 @@ export function drawTable(ctx, game, table, ball, time) {
   ctx.clip();
 
   drawLanterns(ctx, time);
-  drawRamps(ctx, table, time);
+  drawRamps(ctx, game, table, time);
   drawRollovers(ctx, table, time);
   drawBumpers(ctx, table);
+  drawSpinner(ctx, table, time);
   drawTargets(ctx, table);
   drawSlings(ctx, table);
   drawWalls(ctx, table);
   drawLetters(ctx, table, time);
   drawPlunger(ctx, game, time);
   drawFlashes(ctx, table);
-  drawBall(ctx, ball, time);
+  const balls = [ball, ...(game.extraBalls || [])].filter((b) => b && !b.dead);
+  for (const b of balls) drawBall(ctx, b, time);
   drawPopups(ctx, table);
   drawFlippers(ctx, game, time);
   ctx.restore();
@@ -100,22 +102,64 @@ function drawLanterns(ctx, time) {
   }
 }
 
-function drawRamps(ctx, table, time) {
-  // two glowing ramp arcs sweeping over the top of the table
+function drawRamps(ctx, game, table, time) {
+  // Layered 3D rails: a dropped shadow band, a dark track bed, twin side rails
+  // and a bright top edge, so the arc reads as a raised track, not a flat line.
   const pulse = 0.5 + Math.sin(time * 2.2) * 0.18;
-  for (const [path, color] of [
-    [[[76, 200], [110, 130], [170, 88], [240, 72], [310, 88], [370, 130], [398, 200]], PAL.neonCyan],
-    [[[404, 200], [380, 140], [320, 100], [240, 88], [170, 105], [120, 150], [96, 210]], PAL.neonPink],
-  ]) {
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.55 + pulse * 0.3;
-    ctx.lineWidth = 7;
+  const rampOn = new Set();
+  const balls = [game.ball, ...(game.extraBalls || [])].filter(Boolean);
+  for (const b of balls) if (b.ramp) rampOn.add(b.ramp.side);
+  const defs = [
+    { side: 'left', path: [[76, 200], [110, 130], [170, 88], [240, 72], [310, 88], [370, 130], [398, 200]], color: PAL.neonCyan, gate: [77, 223] },
+    { side: 'right', path: [[404, 200], [380, 140], [320, 100], [240, 88], [170, 105], [120, 150], [96, 210]], color: PAL.neonPink, gate: [403, 223] },
+  ];
+  for (const { side, path, color, gate } of defs) {
+    const active = rampOn.has(side);
+    const trace = (dx, dy) => {
+      ctx.beginPath();
+      ctx.moveTo(path[0][0] + dx, path[0][1] + dy);
+      for (let i = 1; i < path.length; i++) ctx.lineTo(path[i][0] + dx, path[i][1] + dy);
+    };
+    // support posts under the track
+    ctx.strokeStyle = 'rgba(143,134,201,0.5)';
+    ctx.lineWidth = 3;
+    for (let i = 1; i < path.length - 1; i += 2) {
+      ctx.beginPath();
+      ctx.moveTo(path[i][0], path[i][1] + 5);
+      ctx.lineTo(path[i][0], path[i][1] + 18);
+      ctx.stroke();
+    }
+    // dropped shadow, then the track bed
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(path[0][0], path[0][1]);
-    for (let i = 1; i < path.length; i++) ctx.lineTo(path[i][0], path[i][1]);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 14;
+    trace(5, 7);
+    ctx.stroke();
+    ctx.strokeStyle = '#241d4e';
+    ctx.lineWidth = 13;
+    trace(0, 0);
+    ctx.stroke();
+    // twin side rails
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.35 + pulse * 0.2 + (active ? 0.25 : 0);
+    ctx.lineWidth = 2;
+    trace(-5, -2);
+    ctx.stroke();
+    trace(5, 2);
+    ctx.stroke();
+    // bright centre line + top edge highlight
+    ctx.globalAlpha = 0.55 + pulse * 0.3 + (active ? 0.2 : 0);
+    ctx.lineWidth = 5;
+    trace(0, 0);
+    ctx.stroke();
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    trace(-2, -3);
     ctx.stroke();
     ctx.globalAlpha = 1;
+    // entry glow at the gate so the player can see where to shoot
+    glow(ctx, gate[0], gate[1], 26, color, 0.3 + pulse * 0.15);
     ctx.fillStyle = color;
     ctx.font = 'bold 11px sans-serif';
     ctx.textAlign = 'center';
@@ -167,6 +211,59 @@ function drawBumpers(ctx, table) {
     ctx.arc(b.x - 7, b.y - 8, 5, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Lantern chain progress: one dot per bumper, gold when hit. All three lit
+  // in a row pays the chain bonus.
+  for (const b of table.bumpers) {
+    const lit = table.chain.includes(b.idx);
+    ctx.fillStyle = lit ? PAL.gold : 'rgba(91,84,138,0.6)';
+    ctx.beginPath();
+    ctx.arc(b.x, 352, 6, 0, Math.PI * 2);
+    ctx.fill();
+    if (lit) glow(ctx, b.x, 352, 14, PAL.gold, 0.5);
+  }
+  ctx.fillStyle = '#8f86c9';
+  ctx.font = '9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('CHAIN', 240, 368);
+}
+
+function drawSpinner(ctx, table, time) {
+  const sp = table.spinner;
+  // gate ring + hub
+  ctx.strokeStyle = 'rgba(143,134,201,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(sp.x, sp.y, 28, 0, Math.PI * 2);
+  ctx.stroke();
+  if (sp.flash > 0.2) glow(ctx, sp.x, sp.y, 44, PAL.neonCyan, sp.flash * 0.5);
+  // the vane itself, rotating with the spin
+  const hx = Math.cos(sp.angle) * sp.len / 2;
+  const hy = Math.sin(sp.angle) * sp.len / 2;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#1c1640';
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.moveTo(sp.x - hx, sp.y - hy);
+  ctx.lineTo(sp.x + hx, sp.y + hy);
+  ctx.stroke();
+  ctx.strokeStyle = sp.flash > 0.3 ? '#ffffff' : PAL.neonCyan;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(sp.x - hx, sp.y - hy);
+  ctx.lineTo(sp.x + hx, sp.y + hy);
+  ctx.stroke();
+  ctx.fillStyle = PAL.gold;
+  ctx.beginPath();
+  ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#7a5b00';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = '#8f86c9';
+  ctx.font = '9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(sp.spins > 0 ? `SPINNER ×${sp.spins}` : 'SPINNER', sp.x, sp.y + 42);
+  void time;
 }
 
 function drawTargets(ctx, table) {
@@ -180,10 +277,15 @@ function drawTargets(ctx, table) {
     ctx.stroke();
     if (!t.down) glow(ctx, t.x, t.y, t.r + 14, PAL.gold, 0.2 + t.flash * 0.4);
   }
+  // one BANK label above each bank's top target
   ctx.fillStyle = '#cfc8f5';
   ctx.font = 'bold 11px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('BANK', 168, 545);
+  ctx.textAlign = 'center';
+  for (const bank of ['left', 'right']) {
+    const top = table.targets.filter((t) => t.bank === bank)
+      .sort((a, b) => a.y - b.y)[0];
+    if (top) ctx.fillText('BANK', top.x, top.y - 22);
+  }
 }
 
 function drawSlings(ctx, table) {
@@ -267,6 +369,13 @@ function drawFlashes(ctx, table) {
 
 function drawBall(ctx, ball, time) {
   if (!ball || ball.dead) return;
+  // a ball riding a ramp sits on a raised track: drop its shadow below it
+  if (ball.ramp) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(ball.x + 5, ball.y + 9, ball.r, ball.r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // motion trail — the last positions, fading
   const n = ball.trail.length;
   for (let i = 0; i < n; i++) {
@@ -348,6 +457,9 @@ function drawHUD(ctx, game, table, time) {
   if (table.jackpotLit) {
     ctx.fillStyle = Math.sin(time * 8) > 0 ? PAL.gold : '#fff3d6';
     ctx.fillText(`★ JACKPOT ${Math.ceil(table.jackpotTimer)}s ★`, W / 2, 22);
+  } else if (game.extraBalls.length > 0) {
+    ctx.fillStyle = PAL.gold;
+    ctx.fillText(`MULTIBALL ×${1 + game.extraBalls.length}`, W / 2, 22);
   } else {
     ctx.fillStyle = game.combo > 1 ? PAL.gold : '#8f86c9';
     ctx.fillText(game.combo > 1 ? `COMBO ×${game.combo}` : 'LANTERN NIGHT', W / 2, 22);

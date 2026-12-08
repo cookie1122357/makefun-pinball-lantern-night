@@ -15,7 +15,7 @@ const game = makeGame();
 
 // Deterministic-ish play for screenshots: fixed launch power from the seed.
 if (shot) {
-  game.demo = makeDemo(game, shot);
+  game.demo = makeDemo(game, shot, seed);
   // Pre-simulate: run the demo forward so the screenshot catches mid-action
   // (ball in flight, flippers swinging, lights lit) instead of the title frame.
   const preSeconds = shot === 'start' ? 0.5 : shot === 'jackpot' ? 6.5 : shot === 'end' ? 7.5 : 5.5;
@@ -100,4 +100,3 @@ requestAnimationFrame(frame);
 
 // expose a tiny hook for headless verification: window.__game
 window.__game = game;
-void seed;

@@ -70,24 +70,28 @@ export function flipperTip(f) {
 
 // One flipper: swing toward its target angle, then act as a moving segment.
 // Returns the impact speed when the ball is struck, else 0.
-export function stepFlipper(f, dt, ball) {
+// Split in two on purpose: swingFlipper runs ONCE per game step (shared by all
+// balls in multiball); collideFlipper runs once per ball.
+export function swingFlipper(f, dt) {
   const target = f.pressed ? f.active : f.rest;
   const speed = 22; // rad/s snap
-  const prev = f.angle;
   const diff = target - f.angle;
   const step = Math.sign(diff) * Math.min(Math.abs(diff), speed * dt);
   f.angle += step;
   f.angVel = dt > 0 ? step / dt : 0;
+}
+
+export function collideFlipper(f, ball) {
   const tip = flipperTip(f);
   // Surface velocity at the contact point comes from the angular swing.
-  const midX = f.px + Math.cos(f.angle) * f.len * 0.5;
-  const midY = f.py + Math.sin(f.angle) * f.len * 0.5;
   const surfVx = -Math.sin(f.angle) * f.angVel * f.len * 0.5;
   const surfVy = Math.cos(f.angle) * f.angVel * f.len * 0.5;
-  void midX; void midY;
-  const impact = collideSegment(ball, f.px, f.py, tip.x, tip.y, 0.25, surfVx * 0.9, surfVy * 0.9);
-  void prev;
-  return impact;
+  return collideSegment(ball, f.px, f.py, tip.x, tip.y, 0.25, surfVx * 0.9, surfVy * 0.9);
+}
+
+export function stepFlipper(f, dt, ball) {
+  swingFlipper(f, dt);
+  return collideFlipper(f, ball);
 }
 
 // Advance one fixed step. `world` supplies walls, bumpers, slings, targets and
@@ -119,8 +123,19 @@ export function stepBall(ball, world, dt = STEP) {
     const hit = collideCircle(ball, t.x, t.y, t.r, 0.7);
     if (hit > 0) world.onTarget?.(t, hit);
   }
-  const lf = stepFlipper(world.flipperL, dt, ball);
-  const rf = stepFlipper(world.flipperR, dt, ball);
+  // Spinner vane: a rotating segment. The ball spins it up; the vane's own
+  // surface speed is handed back to the ball so a fast spinner can fling it.
+  for (const sp of world.spinners || []) {
+    const hx = Math.cos(sp.angle) * sp.len / 2;
+    const hy = Math.sin(sp.angle) * sp.len / 2;
+    const c = closestOnSegment(ball.x, ball.y, sp.x - hx, sp.y - hy, sp.x + hx, sp.y + hy);
+    const rx = c.x - sp.x, ry = c.y - sp.y;
+    const svx = -sp.angVel * ry, svy = sp.angVel * rx;
+    const hit = collideSegment(ball, sp.x - hx, sp.y - hy, sp.x + hx, sp.y + hy, 0.6, svx * 0.8, svy * 0.8);
+    if (hit > 0) world.onSpinner?.(sp, hit, rx, ry, ball);
+  }
+  const lf = collideFlipper(world.flipperL, ball);
+  const rf = collideFlipper(world.flipperR, ball);
   if (lf > 0 || rf > 0) world.onFlipperHit?.(Math.max(lf, rf));
 }
 

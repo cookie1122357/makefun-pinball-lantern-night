@@ -17,6 +17,9 @@ export const SCORE = {
   orbit: 750,
   jackpot: 5000,
   skillshot: 2000,
+  spin: 100, // each half-turn of the spinner
+  chain: 1500, // all three bumpers hit in a row (lantern chain)
+  multiball: 1000, // jackpot pays out as multiball
 };
 export const LETTERS = ['L', 'A', 'N', 'T', 'E', 'R', 'N'];
 
@@ -47,8 +50,9 @@ export const WALLS = [
   { x1: 420, y1: 815, x2: 456, y2: 815 },
   // mid guides: bumper triangle returns
   { x1: 96, y1: 330, x2: 150, y2: 380 }, { x1: 384, y1: 330, x2: 330, y2: 380 },
-  // target bank backstop
+  // target bank backstops (both banks)
   { x1: 120, y1: 470, x2: 120, y2: 540 },
+  { x1: 360, y1: 470, x2: 360, y2: 540 },
 ];
 
 // Pop bumpers: {x, y, r}
@@ -74,12 +78,23 @@ export const ROLLOVERS = [
   { x: 322, y: 96, w: 34, h: 26, letter: 'E' },
 ];
 
-// Standup target bank (left-mid): circles {x, y, r}
+// Standup target bank (left-mid): circles {x, y, r, bank}
 export const TARGETS = [
-  { x: 148, y: 500, r: 13 },
-  { x: 148, y: 540, r: 13 },
-  { x: 148, y: 580, r: 13 },
+  { x: 148, y: 500, r: 13, bank: 'left' },
+  { x: 148, y: 540, r: 13, bank: 'left' },
+  { x: 148, y: 580, r: 13, bank: 'left' },
 ];
+
+// Mirror bank (right-mid): same three targets, its own bank bonus.
+export const TARGETS_RIGHT = [
+  { x: 332, y: 500, r: 13, bank: 'right' },
+  { x: 332, y: 540, r: 13, bank: 'right' },
+  { x: 332, y: 580, r: 13, bank: 'right' },
+];
+
+// Spinner gate in the middle of the table: a free-spinning vane the ball
+// whips around. {x, y} hub, len = vane tip-to-tip length.
+export const SPINNER = { x: 240, y: 480, len: 38 };
 
 // Ramp gates: crossing the gate fast enough sends the ball around the ramp arc.
 // left ramp: enter at top-left moving up; right ramp: enter at top-right.

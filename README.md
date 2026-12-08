@@ -19,9 +19,12 @@ http://localhost:8080):
 
 ## The table
 
-- 3 pop bumpers, 2 slingshots, a 3-target bank
+- 3 pop bumpers, 2 slingshots, two 3-target banks (left + right)
+- A free-spinning spinner gate in the middle of the table — whip it for spin points
+- Hit all 3 bumpers in a row to pay the **Lantern Chain** bonus
 - 5 rollover lanes spelling **L-A-N-T-E-R-N** — light them all for the jackpot
-- 2 ramps (left orbit + right ramp); a ramp during jackpot pays 5000
+- 2 raised-track ramps (left orbit + right ramp); a ramp during jackpot pays 5000
+  and starts **multiball** — 3 balls in play at once
 - Combo multiplier up to ×5, skillshot bonus on a perfect launch, 3 balls
 
 ## How it is built

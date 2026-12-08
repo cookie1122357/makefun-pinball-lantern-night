@@ -30,6 +30,8 @@ export function makeSfx() {
   const voices = {
     bumper(v = 0.5) { tone(220 + v * 300, 0.09, 'square', 0.10, 320); },
     sling() { tone(180, 0.06, 'triangle', 0.10, 120); },
+    spinner() { tone(880, 0.05, 'sine', 0.08, 220); },
+    multiball() { [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => tone(f, 0.12, 'square', 0.10), i * 60)); },
     rollover() { tone(660, 0.12, 'sine', 0.12, 440); },
     target() { tone(520, 0.08, 'square', 0.10, 260); },
     bank() { tone(523, 0.1, 'square', 0.12); setTimeout(() => tone(659, 0.1, 'square', 0.12), 90); setTimeout(() => tone(784, 0.16, 'square', 0.12), 180); },

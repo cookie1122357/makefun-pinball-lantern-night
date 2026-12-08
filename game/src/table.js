@@ -1,21 +1,23 @@
 // table.js — the table's live state: lights, letters, targets, ramps, combo.
 // Physics moves the ball; this file decides what a touch means.
-import { BUMPERS, ROLLOVERS, TARGETS, SLINGS, WALLS, RAMPS, SCORE, LETTERS } from './config.js';
+import { BUMPERS, ROLLOVERS, TARGETS, TARGETS_RIGHT, SPINNER, SLINGS, WALLS, RAMPS, SCORE, LETTERS } from './config.js';
 import { startRamp } from './physics.js';
 
 export function makeTable() {
   return {
     walls: WALLS,
-    bumpers: BUMPERS.map((b) => ({ ...b, flash: 0 })),
+    bumpers: BUMPERS.map((b, i) => ({ ...b, idx: i, flash: 0 })),
     slings: SLINGS.map((s) => ({ ...s, flash: 0 })),
-    targets: TARGETS.map((t) => ({ ...t, down: false, flash: 0 })),
+    targets: [...TARGETS, ...TARGETS_RIGHT].map((t) => ({ ...t, down: false, flash: 0 })),
+    spinner: { ...SPINNER, angle: 0.6, angVel: 0, acc: 0, spins: 0, flash: 0 },
+    chain: [], // bumper indices hit since the last chain bonus
     rollovers: ROLLOVERS.map((r) => ({ ...r, lit: false, flash: 0 })),
     letters: LETTERS.map((ch) => ({ ch, lit: false })),
     combo: 1,
     comboTimer: 0,
     jackpotLit: false,
     jackpotTimer: 0,
-    bankHits: 0,
+    bankHits: { left: 0, right: 0 },
     events: [], // {kind, x, y, text, t} floating score popups
     flashes: [], // transient light bursts {x, y, r, t, color}
   };
@@ -25,10 +27,11 @@ export function resetTableLights(table) {
   for (const r of table.rollovers) r.lit = false;
   for (const t of table.targets) t.down = false;
   for (const l of table.letters) l.lit = false;
+  table.chain = [];
   table.combo = 1;
   table.jackpotLit = false;
   table.jackpotTimer = 0;
-  table.bankHits = 0;
+  table.bankHits = { left: 0, right: 0 };
 }
 
 function popup(table, x, y, text) {
@@ -48,6 +51,7 @@ export function makeWorld(table, game) {
     bumpers: table.bumpers,
     slings: table.slings,
     targets: table.targets,
+    spinners: [table.spinner],
     flipperL: game.flipperL,
     flipperR: game.flipperR,
     onBumper(b, impact) {
@@ -56,6 +60,15 @@ export function makeWorld(table, game) {
       game.addScore(SCORE.bumper, b.x, b.y);
       game.bumpCombo();
       game.sfx.play('bumper', Math.min(1, impact / 900));
+      // Lantern chain: hit all three bumpers and the chain pays out.
+      if (!table.chain.includes(b.idx)) table.chain.push(b.idx);
+      if (table.chain.length >= table.bumpers.length) {
+        table.chain = [];
+        game.addScore(SCORE.chain, 240, 250);
+        popup(table, 240, 250, `LANTERN CHAIN +${SCORE.chain}`);
+        burst(table, 240, 250, '#ffd23f');
+        game.sfx.play('bank');
+      }
     },
     onSling(s) {
       s.flash = 1;
@@ -65,7 +78,7 @@ export function makeWorld(table, game) {
     onTarget(t) {
       t.down = true;
       t.flash = 1;
-      table.bankHits++;
+      table.bankHits[t.bank]++;
       burst(table, t.x, t.y, '#ffd23f');
       game.addScore(SCORE.target, t.x, t.y);
       game.bumpCombo();
@@ -73,11 +86,12 @@ export function makeWorld(table, game) {
       // light the next unlit letter
       const next = table.letters.find((l) => !l.lit);
       if (next) next.lit = true;
-      if (table.bankHits >= table.targets.length) {
-        table.bankHits = 0;
-        for (const tt of table.targets) tt.down = false;
-        game.addScore(SCORE.targetBank, 240, 540);
-        popup(table, 240, 500, `BANK +${SCORE.targetBank}`);
+      const bankTargets = table.targets.filter((tt) => tt.bank === t.bank);
+      if (table.bankHits[t.bank] >= bankTargets.length) {
+        table.bankHits[t.bank] = 0;
+        for (const tt of bankTargets) tt.down = false;
+        game.addScore(SCORE.targetBank, t.x, t.y - 30);
+        popup(table, t.x, t.y - 40, `BANK +${SCORE.targetBank}`);
         game.sfx.play('bank');
       }
       if (table.letters.every((l) => l.lit) && !table.jackpotLit) {
@@ -86,6 +100,15 @@ export function makeWorld(table, game) {
         popup(table, 240, 380, 'JACKPOT LIT!');
         game.sfx.play('jackpot-lit');
       }
+    },
+    onSpinner(sp, impact, rx, ry, ball) {
+      sp.flash = 1;
+      // Torque from the hit: the sign comes from which side of the vane the
+      // ball strikes (cross product of the hit offset and the ball velocity).
+      const cross = rx * ball.vy - ry * ball.vx;
+      sp.angVel += Math.sign(cross || 1) * Math.min(impact, 600) * 0.02;
+      sp.angVel = Math.max(-25, Math.min(25, sp.angVel));
+      game.sfx.play('spinner');
     },
     onFlipperHit() {
       game.sfx.play('flipper');
@@ -148,18 +171,32 @@ function enterRamp(table, game, ball, side) {
     table.jackpotTimer = 0;
     for (const l of table.letters) l.lit = false;
     game.sfx.play('jackpot');
+    game.startMultiball();
   } else {
     game.sfx.play('ramp');
   }
   game.bumpCombo();
 }
 
-// Per-frame decay of flashes, popups and timers.
-export function tickTable(table, dt) {
+// Per-frame decay of flashes, popups and timers. Runs once per game step.
+export function tickTable(table, dt, game) {
   for (const b of table.bumpers) b.flash = Math.max(0, b.flash - dt * 4);
   for (const s of table.slings) s.flash = Math.max(0, s.flash - dt * 4);
   for (const t of table.targets) t.flash = Math.max(0, t.flash - dt * 4);
   for (const r of table.rollovers) r.flash = Math.max(0, r.flash - dt * 3);
+  // Spinner: free spin with friction; each half-turn of accumulated spin pays.
+  const sp = table.spinner;
+  sp.flash = Math.max(0, sp.flash - dt * 4);
+  sp.angle += sp.angVel * dt;
+  sp.angVel *= Math.max(0, 1 - 0.9 * dt);
+  if (Math.abs(sp.angVel) < 0.05) sp.angVel = 0;
+  sp.acc += Math.abs(sp.angVel) * dt;
+  if (sp.acc >= Math.PI && game) {
+    sp.acc -= Math.PI;
+    sp.spins++;
+    game.addScore(SCORE.spin, sp.x, sp.y - 30);
+    popup(table, sp.x, sp.y - 34, `SPIN +${SCORE.spin}`);
+  }
   for (const e of table.events) e.t += dt;
   table.events = table.events.filter((e) => e.t < 1.1);
   for (const f of table.flashes) { f.t += dt; f.r += dt * 90; }
