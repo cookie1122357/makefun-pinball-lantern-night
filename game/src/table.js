@@ -1,0 +1,175 @@
+// table.js — the table's live state: lights, letters, targets, ramps, combo.
+// Physics moves the ball; this file decides what a touch means.
+import { BUMPERS, ROLLOVERS, TARGETS, SLINGS, WALLS, RAMPS, SCORE, LETTERS } from './config.js';
+import { startRamp } from './physics.js';
+
+export function makeTable() {
+  return {
+    walls: WALLS,
+    bumpers: BUMPERS.map((b) => ({ ...b, flash: 0 })),
+    slings: SLINGS.map((s) => ({ ...s, flash: 0 })),
+    targets: TARGETS.map((t) => ({ ...t, down: false, flash: 0 })),
+    rollovers: ROLLOVERS.map((r) => ({ ...r, lit: false, flash: 0 })),
+    letters: LETTERS.map((ch) => ({ ch, lit: false })),
+    combo: 1,
+    comboTimer: 0,
+    jackpotLit: false,
+    jackpotTimer: 0,
+    bankHits: 0,
+    events: [], // {kind, x, y, text, t} floating score popups
+    flashes: [], // transient light bursts {x, y, r, t, color}
+  };
+}
+
+export function resetTableLights(table) {
+  for (const r of table.rollovers) r.lit = false;
+  for (const t of table.targets) t.down = false;
+  for (const l of table.letters) l.lit = false;
+  table.combo = 1;
+  table.jackpotLit = false;
+  table.jackpotTimer = 0;
+  table.bankHits = 0;
+}
+
+function popup(table, x, y, text) {
+  table.events.push({ x, y, text, t: 0 });
+  if (table.events.length > 12) table.events.shift();
+}
+
+function burst(table, x, y, color) {
+  table.flashes.push({ x, y, r: 6, t: 0, color });
+}
+
+// Build the world object physics needs, wired to scoring callbacks.
+// `game` carries score/balls and the addScore hook.
+export function makeWorld(table, game) {
+  return {
+    walls: table.walls,
+    bumpers: table.bumpers,
+    slings: table.slings,
+    targets: table.targets,
+    flipperL: game.flipperL,
+    flipperR: game.flipperR,
+    onBumper(b, impact) {
+      b.flash = 1;
+      burst(table, b.x, b.y, '#ff5d8f');
+      game.addScore(SCORE.bumper, b.x, b.y);
+      game.bumpCombo();
+      game.sfx.play('bumper', Math.min(1, impact / 900));
+    },
+    onSling(s) {
+      s.flash = 1;
+      game.addScore(SCORE.sling, (s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2);
+      game.sfx.play('sling');
+    },
+    onTarget(t) {
+      t.down = true;
+      t.flash = 1;
+      table.bankHits++;
+      burst(table, t.x, t.y, '#ffd23f');
+      game.addScore(SCORE.target, t.x, t.y);
+      game.bumpCombo();
+      game.sfx.play('target');
+      // light the next unlit letter
+      const next = table.letters.find((l) => !l.lit);
+      if (next) next.lit = true;
+      if (table.bankHits >= table.targets.length) {
+        table.bankHits = 0;
+        for (const tt of table.targets) tt.down = false;
+        game.addScore(SCORE.targetBank, 240, 540);
+        popup(table, 240, 500, `BANK +${SCORE.targetBank}`);
+        game.sfx.play('bank');
+      }
+      if (table.letters.every((l) => l.lit) && !table.jackpotLit) {
+        table.jackpotLit = true;
+        table.jackpotTimer = 30;
+        popup(table, 240, 380, 'JACKPOT LIT!');
+        game.sfx.play('jackpot-lit');
+      }
+    },
+    onFlipperHit() {
+      game.sfx.play('flipper');
+    },
+  };
+}
+
+// Sensors checked once per step: rollovers, ramp gates, drain handled by game.js.
+export function checkSensors(table, game, ball) {
+  // Rollover lanes
+  for (const r of table.rollovers) {
+    if (r.lit) continue;
+    if (ball.x > r.x && ball.x < r.x + r.w && ball.y > r.y && ball.y < r.y + r.h) {
+      r.lit = true;
+      r.flash = 1;
+      game.addScore(SCORE.rollover, r.x + r.w / 2, r.y);
+      game.bumpCombo();
+      const slot = table.letters.find((l) => l.ch === r.letter && !l.lit);
+      if (slot) slot.lit = true;
+      game.sfx.play('rollover');
+      popup(table, r.x + r.w / 2, r.y + 30, `+${SCORE.rollover}`);
+      if (table.letters.every((l) => l.lit) && !table.jackpotLit) {
+        table.jackpotLit = true;
+        table.jackpotTimer = 30;
+        popup(table, 240, 380, 'JACKPOT LIT!');
+        game.sfx.play('jackpot-lit');
+      }
+    }
+  }
+  // Ramp gates: only when the ball is moving fast upward into the gate.
+  if (!ball.ramp) {
+    const lg = RAMPS.left.gate;
+    if (ball.x > lg.x && ball.x < lg.x + lg.w && ball.y > lg.y && ball.y < lg.y + lg.h
+      && ball.vy < -420 && ball.vx < 120) {
+      enterRamp(table, game, ball, 'left');
+    }
+    const rg = RAMPS.right.gate;
+    if (ball.x > rg.x && ball.x < rg.x + rg.w && ball.y > rg.y && ball.y < rg.y + rg.h
+      && ball.vy < -420 && ball.vx > -120) {
+      enterRamp(table, game, ball, 'right');
+    }
+  }
+}
+
+function enterRamp(table, game, ball, side) {
+  const ramp = {
+    path: RAMPS[side].path,
+    exit: RAMPS[side].exit,
+    duration: 0.85,
+    side,
+  };
+  startRamp(ball, ramp);
+  const jackpot = table.jackpotLit;
+  const pts = jackpot ? SCORE.jackpot : SCORE.ramp;
+  game.addScore(pts, 240, 160);
+  popup(table, 240, 150, jackpot ? `JACKPOT +${pts}` : `RAMP +${pts}`);
+  burst(table, 240, 120, jackpot ? '#ffd23f' : '#37e0ff');
+  if (jackpot) {
+    table.jackpotLit = false;
+    table.jackpotTimer = 0;
+    for (const l of table.letters) l.lit = false;
+    game.sfx.play('jackpot');
+  } else {
+    game.sfx.play('ramp');
+  }
+  game.bumpCombo();
+}
+
+// Per-frame decay of flashes, popups and timers.
+export function tickTable(table, dt) {
+  for (const b of table.bumpers) b.flash = Math.max(0, b.flash - dt * 4);
+  for (const s of table.slings) s.flash = Math.max(0, s.flash - dt * 4);
+  for (const t of table.targets) t.flash = Math.max(0, t.flash - dt * 4);
+  for (const r of table.rollovers) r.flash = Math.max(0, r.flash - dt * 3);
+  for (const e of table.events) e.t += dt;
+  table.events = table.events.filter((e) => e.t < 1.1);
+  for (const f of table.flashes) { f.t += dt; f.r += dt * 90; }
+  table.flashes = table.flashes.filter((f) => f.t < 0.5);
+  if (table.jackpotTimer > 0) {
+    table.jackpotTimer -= dt;
+    if (table.jackpotTimer <= 0) table.jackpotLit = false;
+  }
+  if (table.comboTimer > 0) {
+    table.comboTimer -= dt;
+    if (table.comboTimer <= 0) table.combo = 1;
+  }
+}
