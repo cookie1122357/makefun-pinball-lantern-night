@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Night Pinball</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #080614; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  #wrap { width: 480px; max-width: 100vw; }
+  canvas { display: block; width: 100%; height: auto; background: #0d0a1f;
+    image-rendering: auto; touch-action: none; user-select: none; }
+  #hint { color: #8f86c9; font: 12px sans-serif; text-align: center; padding: 6px 0; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="table" width="480" height="860"></canvas>
+  <div id="hint">Z / &#8592; left flipper &nbsp;&middot;&nbsp; / / &#8594; right flipper &nbsp;&middot;&nbsp; SPACE launch &nbsp;&middot;&nbsp; R restart</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
