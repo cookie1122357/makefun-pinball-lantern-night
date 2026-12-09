@@ -1,5 +1,9 @@
 # Lantern Night Pinball 🏮
 
+[![make.fun · best-pinball-game-20261208-1600](https://make.fun/badge/best-pinball-game-20261208-1600.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+[![rank](https://make.fun/badge/best-pinball-game-20261208-1600/cookie1122357/makefun-pinball-lantern-night/rank.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+[![reward](https://make.fun/badge/best-pinball-game-20261208-1600/cookie1122357/makefun-pinball-lantern-night/reward.svg)](https://make.fun/bounty/best-pinball-game-20261208-1600?utm_source=github&utm_medium=readme&utm_campaign=best-pinball-game-20261208-1600)
+
 [![make.fun bounty](https://img.shields.io/badge/make.fun-bounty-ff5d8f)](https://make.fun/bounty/best-pinball-game-20261208-1600)
 [![license MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![offline game](https://img.shields.io/badge/plays-offline-37e0ff)](./game/index.html)
